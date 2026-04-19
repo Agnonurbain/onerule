@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>OneRule - Neon Runner</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        body {
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0A0A1A;
+            touch-action: pan-x pan-y;
+        }
+        #game-container {
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .overlay > * { pointer-events: auto; }
+        .safe-top { padding-top: env(safe-area-inset-top, 20px); }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 20px); }
+        .safe-left { padding-left: env(safe-area-inset-left, 20px); }
+        .safe-right { padding-right: env(safe-area-inset-right, 20px); }
+        
+        #hud { position: relative; width: 100%; height: 100%; pointer-events: none; display: none; }
+        #hud > * { pointer-events: auto; }
+        
+        #score-display {
+            position: absolute;
+            top: calc(env(safe-area-inset-top, 20px) + 20px);
+            left: calc(env(safe-area-inset-left, 20px) + 20px);
+            color: #00FFCC;
+            font-family: 'Arial Black', sans-serif;
+            text-shadow: 0 0 20px #00FFCC;
+            z-index: 20;
+        }
+        #score-label { font-size: 12px; letter-spacing: 2px; opacity: 0.7; }
+        #score-value {
+            font-size: 36px;
+            font-weight: bold;
+            line-height: 1;
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        #score-value.pop { transform: scale(1.3); }
+        
+        #rule-indicator {
+            position: absolute;
+            top: calc(env(safe-area-inset-top, 20px) + 20px);
+            right: calc(env(safe-area-inset-right, 20px) + 20px);
+            background: rgba(0, 255, 204, 0.15);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 8px 16px;
+            border-radius: 30px;
+            border: 1.5px solid #00FFCC;
+            color: #00FFCC;
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            z-index: 20;
+        }
+        #rule-indicator:active { transform: scale(0.95); background: rgba(0, 255, 204, 0.3); }
+        
+        #rule-tooltip {
+            position: absolute;
+            top: calc(env(safe-area-inset-top, 20px) + 70px);
+            right: calc(env(safe-area-inset-right, 20px) + 20px);
+            background: rgba(10, 10, 26, 0.95);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 15px;
+            border-radius: 15px;
+            border: 1px solid #00FFCC;
+            color: white;
+            max-width: 250px;
+            font-family: 'Arial', sans-serif;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 21;
+        }
+        #rule-tooltip.visible { opacity: 1; }
+        
+        #hint-text {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom, 20px) + 30px);
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.6);
+            font-family: 'Arial', sans-serif;
+            font-size: 14px;
+            letter-spacing: 1px;
+            transition: opacity 0.5s;
+            pointer-events: none;
+            z-index: 20;
+        }
+        
+        #main-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #0A0A1A 0%, #1A0A2E 100%);
+            opacity: 1;
+            transition: opacity 0.3s;
+            z-index: 100;
+        }
+        #main-menu.hidden { opacity: 0; pointer-events: none; }
+        
+        .menu-title {
+            font-size: 64px;
+            font-weight: 900;
+            font-family: 'Arial Black', sans-serif;
+            color: #00FFCC;
+            text-shadow: 0 0 40px #00FFCC;
+            letter-spacing: 8px;
+            margin-bottom: 60px;
+            animation: neonPulse 2s infinite;
+        }
+        @keyframes neonPulse {
+            0%, 100% { text-shadow: 0 0 40px #00FFCC, 0 0 80px #00FFCC; }
+            50% { text-shadow: 0 0 20px #00FFCC, 0 0 40px #00FFCC; }
+        }
+        
+        .menu-button {
+            width: 280px;
+            padding: 18px 30px;
+            margin: 10px 0;
+            background: transparent;
+            border: 2px solid #00FFCC;
+            border-radius: 50px;
+            color: #00FFCC;
+            font-family: 'Arial Black', sans-serif;
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+        .menu-button:active { transform: scale(0.95); }
+        
+        #rule-splash {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 10, 26, 0.98);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+            z-index: 90;
+        }
+        #rule-splash.visible { opacity: 1; pointer-events: auto; }
+        
+        .splash-rule-name {
+            font-size: 48px;
+            font-weight: 900;
+            font-family: 'Arial Black', sans-serif;
+            color: #00FFCC;
+            text-shadow: 0 0 30px #00FFCC;
+            margin-bottom: 20px;
+        }
+        .splash-rule-desc {
+            font-size: 20px;
+            color: white;
+            font-family: 'Arial', sans-serif;
+            opacity: 0.9;
+        }
+        
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 10, 26, 0.95);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 80;
+        }
+        #game-over.visible { opacity: 1; pointer-events: auto; }
+        #game-over.shake { animation: screenShake 0.3s ease-out; }
+        @keyframes screenShake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+        
+        .gameover-panel {
+            background: rgba(20, 20, 40, 0.9);
+            padding: 40px;
+            border-radius: 30px;
+            border: 2px solid #FF3366;
+            text-align: center;
+            max-width: 350px;
+            width: 90%;
+        }
+        .gameover-title {
+            font-size: 36px;
+            font-weight: 900;
+            font-family: 'Arial Black', sans-serif;
+            color: #FF3366;
+            text-shadow: 0 0 20px #FF3366;
+            margin-bottom: 20px;
+        }
+        .final-score {
+            font-size: 64px;
+            font-weight: bold;
+            color: #00FFCC;
+            font-family: 'Arial Black', sans-serif;
+            margin: 20px 0;
+        }
+        .best-score {
+            color: white;
+            font-family: 'Arial', sans-serif;
+            margin-bottom: 30px;
+            font-size: 18px;
+        }
+        .gameover-button {
+            width: 100%;
+            padding: 15px;
+            margin: 8px 0;
+            background: transparent;
+            border: 2px solid #00FFCC;
+            border-radius: 30px;
+            color: #00FFCC;
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .gameover-button:active { transform: scale(0.95); background: rgba(0, 255, 204, 0.1); }
+        .gameover-button.secondary { border-color: #FFCC00; color: #FFCC00; }
+        .gameover-button:disabled { opacity: 0.4; pointer-events: none; }
+        
+        #toast {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom, 20px) + 100px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 255, 204, 0.9);
+            color: #0A0A1A;
+            padding: 12px 24px;
+            border-radius: 30px;
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 200;
+            white-space: nowrap;
+        }
+        #toast.visible { opacity: 1; }
+        
+        .panel-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 26, 0.98);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 110;
+            padding: env(safe-area-inset-top, 20px) env(safe-area-inset-right, 20px) env(safe-area-inset-bottom, 20px) env(safe-area-inset-left, 20px);
+            overflow-y: auto;
+        }
+        .panel-overlay.visible { opacity: 1; pointer-events: auto; }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            border-bottom: 1px solid rgba(0, 255, 204, 0.3);
+            margin-bottom: 20px;
+        }
+        .panel-title {
+            font-size: 28px;
+            font-weight: 900;
+            font-family: 'Arial Black', sans-serif;
+            color: #00FFCC;
+        }
+        .close-button {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #FF3366;
+            border-radius: 50%;
+            color: #FF3366;
+            font-size: 24px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .close-button:active { transform: scale(0.9); }
+        
+        .theme-default { --primary: #00FFCC; --secondary: #FF3366; }
+        .theme-ghost { --primary: #8888FF; --secondary: #FF8888; opacity: 0.9; }
+        .theme-inverted { --primary: #000000; --secondary: #FFFFFF; filter: invert(1); }
+        .theme-wave {
+            --primary: #00FFCC;
+            --secondary: #FF3366;
+            background: linear-gradient(135deg, #0A0A1A 0%, #1A0A2E 50%, #0A1A2E 100%);
+            background-size: 200% 200%;
+            animation: waveGradient 10s ease infinite;
+        }
+        @keyframes waveGradient {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container" class="theme-default">
+        <canvas id="game-canvas"></canvas>
+        
+        <div class="overlay">
+            <div id="hud">
+                <div id="score-display" class="safe-top safe-left">
+                    <div id="score-label">SCORE</div>
+                    <div id="score-value">0</div>
+                </div>
+                <div id="rule-indicator" class="safe-top safe-right">
+                    <span id="rule-name">CLASSIC</span>
+                </div>
+                <div id="rule-tooltip"></div>
+                <div id="hint-text" class="safe-bottom">← → to dodge | ↑ to jump</div>
+            </div>
+            
+            <div id="main-menu">
+                <div class="menu-title">OneRule</div>
+                <div class="menu-button" data-action="play">PLAY</div>
+                <div class="menu-button" data-action="today-rule">TODAY'S RULE</div>
+                <div class="menu-button" data-action="leaderboard">LEADERBOARD</div>
+                <div class="menu-button" data-action="settings">SETTINGS</div>
+            </div>
+            
+            <div id="rule-splash">
+                <div style="text-align: center;">
+                    <div class="splash-rule-name" id="splash-rule-name"></div>
+                    <div class="splash-rule-desc" id="splash-rule-desc"></div>
+                </div>
+            </div>
+            
+            <div id="game-over">
+                <div class="gameover-panel">
+                    <div class="gameover-title">GAME OVER</div>
+                    <div class="final-score" id="final-score">0</div>
+                    <div class="best-score" id="best-score-display">BEST: 0</div>
+                    <div class="gameover-button" data-action="play-again">PLAY AGAIN</div>
+                    <div class="gameover-button secondary" data-action="share">SHARE SCORE</div>
+                    <div class="gameover-button" data-action="continue-ad" id="continue-ad-btn">CONTINUE (AD)</div>
+                    <div class="gameover-button secondary" data-action="menu">MAIN MENU</div>
+                </div>
+            </div>
+            
+            <div id="leaderboard-panel" class="panel-overlay">
+                <div class="panel-header">
+                    <div class="panel-title">LEADERBOARD</div>
+                    <div class="close-button" data-action="close-leaderboard">✕</div>
+                </div>
+                <div id="leaderboard-list" style="padding: 20px; color: white;"></div>
+            </div>
+            
+            <div id="settings-panel" class="panel-overlay">
+                <div class="panel-header">
+                    <div class="panel-title">SETTINGS</div>
+                    <div class="close-button" data-action="close-settings">✕</div>
+                </div>
+                <div style="padding: 20px; color: white;">
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" id="haptics-toggle" checked>
+                            <span>Vibrations</span>
+                        </label>
+                    </div>
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" id="sound-toggle" checked>
+                            <span>Sons</span>
+                        </label>
+                    </div>
+                    <div class="menu-button" data-action="restore-purchases">RESTORE PURCHASES</div>
+                </div>
+            </div>
+            
+            <div id="toast"></div>
+        </div>
+    </div>
+    
+    <script type="module" src="game.js"></script>
+</body>
+</html>

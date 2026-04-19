@@ -1,0 +1,22 @@
+{
+  "name": "OneRule - Neon Runner",
+  "short_name": "OneRule",
+  "description": "Endless runner néon avec une règle qui change chaque jour",
+  "start_url": ".",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0A0A1A",
+  "theme_color": "#00FFCC",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
